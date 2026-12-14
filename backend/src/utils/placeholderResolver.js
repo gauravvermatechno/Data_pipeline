@@ -77,6 +77,21 @@ const ALIASES = {
 // Per-key defaults when the resolved value is empty (otherwise → blank, never literal {{}})
 const DEFAULTS = { USER_FIRST_NAME: 'there' };
 
+// Shareable cart link (`/c/<token>`) the site puts on add_to_cart / begin_checkout as
+// `cart_share_url`; opening it rebuilds the cart in any browser. The events endpoint is
+// public, so never trust the URL as sent: accept only our own origin + the exact /c/<token>
+// shape, and rebuild it (no query/fragment) so a forged event can't put a foreign link in
+// a message.
+const CART_SHARE_PATH = /^\/c\/([A-Za-z0-9_-]{12})$/;
+export function safeCartShareUrl(raw) {
+  if (typeof raw !== 'string' || !raw) return '';
+  let u;
+  try { u = new URL(raw); } catch { return ''; }
+  if (u.origin !== new URL(SITE).origin) return '';
+  const m = CART_SHARE_PATH.exec(u.pathname);
+  return m ? `${SITE}/c/${m[1]}` : '';
+}
+
 /** Build the full {KEY: value} map for one (contact, event) pair. */
 function buildValues(ctx = {}) {
   const c  = ctx.contact || {};
@@ -172,7 +187,8 @@ function buildValues(ctx = {}) {
     ATTEMPTED_AMOUNT: p.eventValue ?? ecom.price,
 
     // ── generated / static URLs ──
-    CART_URL:            `${SITE}/cart`,
+    CART_SHARE_URL:      safeCartShareUrl(p.cartShareUrl),
+    CART_URL:            safeCartShareUrl(p.cartShareUrl) || `${SITE}/cart`,
     WISHLIST_URL:        `${SITE}/wishlist`,
     RESUME_CHECKOUT_URL: pageUrl || `${SITE}/checkout`,
     RESUME_PAYMENT_URL:  `${SITE}/checkout`,
